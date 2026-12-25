@@ -1,0 +1,11 @@
+build/
+dist/
+.vs/
+*.user
+*.log
+*.pdb
+*.dmp
+settings.json
+*.tmp
+*.exe
+*.zip
