@@ -1,0 +1,12 @@
+name: Windows build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run local fixtures
+        shell: powershell
+        run: .\build.ps1 -Test
