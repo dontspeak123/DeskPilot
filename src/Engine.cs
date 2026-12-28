@@ -18,7 +18,7 @@ public partial class Preferences
     public bool Auto = false, Advanced = false;
     public int Minutes = 30, Areas = 32, Threshold = 0;
     public static string Dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskPilot-RC");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskPilot-Manual-RC");
     static string FileName
     {
         get {
@@ -207,10 +207,10 @@ public partial class Engine
     public Dictionary<string, AppRow> Scan()
     {
         var rows = new Dictionary<string, AppRow>();
-        var entries = new Dictionary<string, Entry>(Catalog.Items);
+        var entries = new Dictionary<string, Entry>();
         foreach (var entry in Config.Custom)
             entries[entry.Path] = entry;
-        foreach (var p in Config.Apps.Concat(Config.Restore)
+        foreach (var p in Config.Restore
                      .Concat(Config.Rules.Keys)
                      .Concat(Config.Blocked)
                      .Distinct())
@@ -220,57 +220,15 @@ public partial class Engine
             if (!Config.Hidden.Contains(item.Path) && (Config.Advanced || item.Kind != "MCP"))
                 rows[item.Path] = new AppRow { Path = item.Path, Name = item.Name };
         bool remember = false;
-        // Add running tray programs registered in the user or machine Run list.
-        var loginApps = new HashSet<string>();
-        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
-        {
-            try
-            {
-                using (var k = hive.OpenSubKey(Run))
-                {
-                    if (k == null)
-                        continue;
-                    foreach (var id in k.GetValueNames())
-                    {
-                        string command = Discovery.Clean(k.GetValue(id));
-                        var m = System.Text.RegularExpressions.Regex.Match(
-                            command, @"^(?:""([^""]+\.exe)""|([^\s""]+\.exe))(?:\s|$)",
-                            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                        if (m.Success)
-                        {
-                            string path = m.Groups[1].Value + m.Groups[2].Value;
-                            if (Discovery.Local(path))
-                                loginApps.Add(Key(path));
-                        }
-                    }
-                }
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-        }
-        foreach (var path in loginApps)
-            if (Eligible(path) && !entries.ContainsKey(path) && !Config.Hidden.Contains(path))
-            {
-                var e = new Entry { Path = path, Name = Entry.Title(path), Kind = "软件", Source = "登录项" };
-                entries[path] = e;
-                rows[path] = new AppRow { Path = path, Name = e.Name };
-            }
-        var snapshot = Process.GetProcesses();
-        foreach (var p in snapshot)
-            try
-            {
-                if (p.SessionId != session || p.MainWindowHandle == IntPtr.Zero ||
-                    reserved.Contains(p.ProcessName))
-                    continue;
-                string path = ProcessPath(p);
-                if (Eligible(path) && !rows.ContainsKey(path) && !entries.ContainsKey(path) &&
-                    !Config.Hidden.Contains(path))
-                    rows[path] = new AppRow { Path = path, Name = p.ProcessName };
-            }
-            catch (Exception)
-            {
-            }
+        // Query only executable names explicitly registered for management.
+        var snapshot = rows.Values.Where(r => File.Exists(r.Path) &&
+                         r.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                       .Select(r => Path.GetFileNameWithoutExtension(r.Path))
+                       .Distinct(StringComparer.OrdinalIgnoreCase)
+                       .SelectMany(name => {
+                           try { return Process.GetProcessesByName(name); }
+                           catch (Exception) { return new Process[0]; }
+                       }).ToArray();
         foreach (var p in snapshot)
             using (p)
             try

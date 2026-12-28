@@ -339,51 +339,10 @@ public partial class Engine
     readonly Dictionary<string, Process> owned = new Dictionary<string, Process>();
     public void Discover()
     {
-        var next = new Inventory();
-        foreach (var package in Discovery.Packages())
-        {
-            string icon = Regex.Replace(package.Icon ?? "", @",\s*-?\d+$", "").Trim('"');
-            if (Discovery.Local(icon) &&
-                Path.GetExtension(icon).Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
-                !Regex.IsMatch(Path.GetFileName(icon), @"(?i)^(?:setup|update|unins.*)\.exe$"))
-                next.Add(icon, package.Name, "安装登记", "软件");
-        }
-        foreach (var id in new[] { Environment.SpecialFolder.DesktopDirectory,
-                                   Environment.SpecialFolder.CommonDesktopDirectory,
-                                   Environment.SpecialFolder.Startup, Environment.SpecialFolder.CommonStartup,
-                                   Environment.SpecialFolder.Programs,
-                                   Environment.SpecialFolder.CommonPrograms })
-        {
-            string folder = Environment.GetFolderPath(id);
-            if (folder != "")
-                next.Folder(folder, true,
-                            id == Environment.SpecialFolder.Programs ||
-                                    id == Environment.SpecialFolder.CommonPrograms
-                                ? 3
-                                : 0);
-        }
-        foreach (var dir in Config.Folders)
-            next.Folder(dir, false, 2);
-        foreach (var entry in next.Items.Values.Where(e => e.Kind == "软件"))
-        {
-            string location = entry.Path;
-            if (!Discovery.Inside(location,
-                                  Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)) &&
-                !Discovery.Inside(location,
-                                  Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)))
-                entry.Source += " · 安装类型未知";
-        }
-        try
-        {
-            External = Safety.ExternalScripts();
-        }
-        catch (Exception e)
-        {
-            next.Issues.Add("无法读取脚本进程 · " + e.GetType().Name);
-        }
-        foreach (string p in External)
-            next.Add(p, "", "当前脚本", "脚本");
-        Catalog = next;
+        // Public edition: refresh never discovers or registers other applications.
+        Catalog = new Inventory();
+        External.Clear();
+        Notice = "手动登记 · 刷新只更新已有条目";
     }
     public Entry Get(string path)
     {

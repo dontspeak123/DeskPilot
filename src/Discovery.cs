@@ -190,24 +190,7 @@ public static class Discovery
     public static List<Game> Games(IEnumerable<string> manual)
     {
         var list = new List<Game>();
-        try
-        {
-            using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"))
-                Steam(list, Value(key, "SteamPath"));
-        }
-        catch (Exception)
-        {
-        }
-        try
-        {
-            using (var key = Registry.CurrentUser.OpenSubKey(@"Software\FeverGames\FeverGamesInstaller\game"))
-                Fever(list, key);
-        }
-        catch (Exception)
-        {
-        }
-        Epic(list, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                                @"Epic\EpicGamesLauncher\Data\Manifests"));
+        // Only user-selected games are listed.
         foreach (string p in manual.Where(Local))
             list.Add(new Game { Name = Path.GetFileNameWithoutExtension(p),
                                 Source = File.Exists(p) ? "手动添加" : "路径失效", Target = p,

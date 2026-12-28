@@ -25,8 +25,10 @@ public class Program
             return WinMemoryCleaner.Reclaimer.Run(args);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Length == 1 && args[0] == "--smoke-test")
+            return MainForm.SmokeTest();
         bool created;
-        using (var mutex = new System.Threading.Mutex(true, @"Local\DeskPilot.UI.RC", out created))
+        using (var mutex = new System.Threading.Mutex(true, @"Local\DeskPilot.UI.Manual.RC", out created))
         {
             if (!created)
             {
@@ -72,7 +74,7 @@ public class Program
     static extern bool PostMessage(IntPtr hwnd, int message, IntPtr a, IntPtr b);
     static void ShowExisting()
     {
-        var h = FindWindow(null, "DeskPilot · 0.2 RC");
+        var h = FindWindow(null, "DeskPilot · Manual RC");
         if (h != IntPtr.Zero)
             PostMessage(h, 0x8104, IntPtr.Zero, IntPtr.Zero);
     }
@@ -81,8 +83,9 @@ public partial class MainForm : Form
 {
     readonly Engine engine;
     readonly Preferences cfg;
-    readonly Color navy = Color.FromArgb(20, 38, 60), green = Color.FromArgb(0, 117, 105),
-                   muted = Color.FromArgb(85, 105, 125);
+    readonly Color navy = Color.FromArgb(17, 30, 45), green = Color.FromArgb(0, 116, 130),
+                   muted = Color.FromArgb(166, 191, 210),
+                   ink = Color.FromArgb(232, 243, 251), surface = Color.FromArgb(26, 43, 61);
     readonly Label title = new Label(), sub = new Label(), status = new Label(), memory = new Label();
     readonly FlowLayoutPanel nav = new FlowLayoutPanel(), bar = new FlowLayoutPanel();
     readonly ListView grid = new ListView();
@@ -110,8 +113,8 @@ public partial class MainForm : Form
         Font = new Font("Microsoft YaHei UI", 9.5f);
         Text = caption;
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(typeof(Program).Assembly.Location);
-        BackColor = Color.FromArgb(244, 247, 251);
-        ForeColor = navy;
+        BackColor = Color.FromArgb(12, 23, 35);
+        ForeColor = ink;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1180, 760);
         MinimumSize = new Size(1030, 680);
@@ -120,15 +123,15 @@ public partial class MainForm : Form
         nav.BackColor = navy;
         nav.FlowDirection = FlowDirection.TopDown;
         nav.WrapContents = false;
-        nav.Padding = new Padding(12, 24, 10, 0);
-        nav.Controls.Add(new Label { Text = "DeskPilot", Font = new Font("Segoe UI", 20, FontStyle.Bold),
-                                     ForeColor = Color.White, Height = 66, Width = 158 });
+        nav.Padding = new Padding(12, 16, 10, 0);
+        nav.Controls.Add(new Label { Text = "DeskPilot", Font = new Font("Segoe UI", 19, FontStyle.Bold),
+                                     ForeColor = Color.White, Height = 55, Width = 158 });
         foreach (string n in names)
         {
             int index = tabs.Count;
             var button = Btn(n, () => Switch(index));
             button.Width = 152;
-            button.Height = 46;
+            button.Height = 38;
             button.AutoSize = false;
             button.ForeColor = Color.White;
             button.TextAlign = ContentAlignment.MiddleLeft;
@@ -142,19 +145,20 @@ public partial class MainForm : Form
         advanced.Width = 152;
         advanced.AutoSize = false;
         advanced.ForeColor = Color.White;
-        advanced.Margin = new Padding(3, 32, 3, 0);
+        advanced.Margin = new Padding(3, 18, 3, 0);
         nav.Controls.Add(advanced);
-        var main = new Panel { Dock = DockStyle.Fill, Padding = new Padding(22, 16, 22, 12) };
-        var header = new Panel { Dock = DockStyle.Top, Height = 92 };
+        var main = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 10, 14, 8) };
+        var header = new Panel { Dock = DockStyle.Top, Height = 77 };
         title.Font = new Font(Font.FontFamily, 18, FontStyle.Bold);
-        title.SetBounds(0, 2, 320, 42);
+        title.SetBounds(0, 2, 320, 38);
         sub.ForeColor = muted;
-        sub.SetBounds(3, 53, 860, 32);
+        sub.SetBounds(3, 44, 860, 27);
         sub.AutoEllipsis = true;
         memory.TextAlign = ContentAlignment.MiddleRight;
-        memory.ForeColor = green;
+        memory.ForeColor = Color.FromArgb(98, 225, 219);
         memory.SetBounds(0, 6, 170, 30);
         search.SetBounds(0, 7, 190, 30);
+        search.BackColor = surface; search.ForeColor = ink;
         InitGroups();
         search.TextChanged += (o, e) =>
         {
@@ -186,6 +190,7 @@ public partial class MainForm : Form
         grid.FullRowSelect = true;
         grid.HideSelection = false;
         grid.BorderStyle = BorderStyle.None;
+        grid.BackColor = surface; grid.ForeColor = ink;
         grid.CheckBoxes = true;
         grid.ShowItemToolTips = true;
         grid.MultiSelect = false;
@@ -207,7 +212,7 @@ public partial class MainForm : Form
                 MessageBox.Show(grid.SelectedItems[0].ToolTipText, "详细信息");
         };
         status.Dock = DockStyle.Bottom;
-        status.Height = 46;
+        status.Height = 33;
         status.TextAlign = ContentAlignment.MiddleLeft;
         status.ForeColor = muted;
         status.AutoEllipsis = true;
@@ -256,6 +261,42 @@ public partial class MainForm : Form
         tick.Start();
     }
 
+    internal static int SmokeTest()
+    {
+        // The real executable can be tested with temporary settings, no UI focus
+        // and no real registry/process mutations or singleton contact.
+        string tmp = Path.Combine(Path.GetTempPath(), "DeskPilot-Smoke-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        Preferences.Dir = tmp;
+        try
+        {
+            using (var f = new MainForm(new Preferences()))
+            {
+                f.tray.Visible = false;
+                f.ShowInTaskbar = false;
+                f.Opacity = 0;
+                f.Show();
+                Application.DoEvents();
+                bool valid = f.page == 0 && f.grid.Items.Count == 0 &&
+                             f.actions.ContainsKey("添加") && f.actions.ContainsKey("导入") &&
+                             !f.actions.ContainsKey("扫描目录") && f.cfg.Custom.Count == 0 &&
+                             !f.cfg.Auto && !f.cfg.Advanced;
+                f.quit = true;
+                f.Close();
+                return valid ? 0 : 3;
+            }
+        }
+        catch (Exception)
+        {
+            return 2;
+        }
+        finally
+        {
+            if (Directory.Exists(tmp))
+                Directory.Delete(tmp, true);
+        }
+    }
+
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x8104)
@@ -288,12 +329,12 @@ public partial class MainForm : Form
     Button Btn(string text, Action act)
     {
         var b = new Button { Text = text,
-                             BackColor = Color.White,
-                             ForeColor = navy,
+                             BackColor = surface,
+                             ForeColor = ink,
                              AutoSize = true,
                              FlatStyle = FlatStyle.Flat,
-                             Height = 35,
-                             MinimumSize = new Size(70, 34),
+                             Height = 32,
+                             MinimumSize = new Size(65, 30),
                              Padding = new Padding(5, 1, 5, 1),
                              Cursor = Cursors.Hand };
         b.FlatAppearance.BorderSize = 0;
@@ -375,13 +416,7 @@ public partial class MainForm : Form
             Add("选中整组", SelectGroup);
             Add("批量分组", GroupSelected);
             Add("AI 指南", Guide);
-            Add("扫描目录", Folder);
-            Add("恢复隐藏", () =>
-                            {
-                                cfg.Hidden.Clear();
-                                cfg.Save();
-                                Reload();
-                            });
+            
             Add("日志", LogView);
         }
         else if (index == 1)
@@ -443,7 +478,10 @@ public partial class MainForm : Form
                             });
         }
         else if (index == 3)
-            Add("卸载所选", Uninstall, true);
+        {
+            Add("核对登记应用的卸载信息", CheckUninstall, true);
+            Add("卸载所选", Uninstall);
+        }
         else
         {
             Add("重新检测", Reload, true);
@@ -483,11 +521,27 @@ public partial class MainForm : Form
                 list.FirstOrDefault(x => prior != null && x.Target == prior.Target) ?? list[0];
         }
         if (page == 3)
-            packages = Discovery.Packages().ToList();
+            packages = new List<Package>();
         if (page == 4 && cfg.Advanced)
-            servers = Discovery.Servers(Discovery.Home, Discovery.Roam, cfg.McpFiles);
+            servers = Discovery.Servers("", "", cfg.McpFiles, true);
         Render();
         Buttons();
+    }
+    void CheckUninstall()
+    {
+        var registered = new HashSet<string>(cfg.Custom.Where(x => !x.Managed && x.Kind != "MCP 配置")
+            .Select(x => x.Path), StringComparer.OrdinalIgnoreCase);
+        if (registered.Count == 0) { status.Text = "请先手动添加需要管理的应用。"; return; }
+        if (!Ask("仅核对已登记应用的 Windows 卸载信息；不会卸载或修改任何内容。继续？")) return;
+        packages = Discovery.Packages().Where(x => {
+            try {
+                string icon = System.Text.RegularExpressions.Regex.Replace(x.Icon ?? "", @",\s*-?\d+$", "").Trim('"');
+                return Discovery.Local(icon) && registered.Contains(Engine.Key(icon));
+            } catch (Exception) { return false; }
+        }).ToList();
+        Render();
+        status.Text = packages.Count == 0 ? "未找到唯一的已登记卸载入口；请使用 Windows 设置手动核对。" :
+            "已核对 " + packages.Count + " 项；卸载仍须再次确认。";
     }
     void Row(object tag, string tip, params string[] cells)
     {
@@ -504,7 +558,7 @@ public partial class MainForm : Form
             return;
         var item = new ListViewItem(
             cells) { Tag = tag, ToolTipText = tip,
-                     BackColor = grid.Items.Count % 2 == 0 ? Color.White : Color.FromArgb(248, 250, 253) };
+                     BackColor = grid.Items.Count % 2 == 0 ? surface : Color.FromArgb(31, 49, 68), ForeColor = ink };
         if (tag is AppRow)
             item.Checked = checkedPaths.Contains(((AppRow)tag).Path);
         if (entry != null)
@@ -607,7 +661,7 @@ public partial class MainForm : Form
                         : page == 1 ? (a.Visible ? "可见" : "后台")
                                     : (a.Startup ? "已开启" : "未开启"));
                 }
-            sub.Text = new[] { "勾选后执行操作。禁用在工作台运行时生效，双击查看路径。",
+            sub.Text = new[] { "只管理手动登记的条目。点添加/导入，勾选后确认执行。",
                                "只回收后台工作集，不退出应用。未勾选时优化全部符合条件的后台应用。",
                                "勾选应用并设置策略。关闭模式会请求退出本次游戏，一键恢复还会重开之前的软件。",
                                "单选软件并核对卸载命令。卸载由该软件自己的卸载程序执行。",

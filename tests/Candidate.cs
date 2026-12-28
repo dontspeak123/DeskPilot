@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -41,7 +41,10 @@ partial class Tests
                         return window.MainWindowHandle != IntPtr.Zero;
                     },
                     "window ready");
-                Require(engine.Scan()[exe].Pids.Contains(window.Id), "visible inventory");
+                Require(!engine.Scan().ContainsKey(exe), "unregistered process not listed automatically");
+                cfg.Store(new Entry { Path = exe, Name = "Fixture", Kind = "便携程序" }, null);
+                cfg.Save();
+                Require(engine.Scan()[exe].Pids.Contains(window.Id), "registered visible status");
                 window.CloseMainWindow();
                 Require(window.WaitForExit(4000) &&
                             new Engine(Preferences.Load()).Scan()[exe].State == "未运行",
@@ -53,13 +56,14 @@ partial class Tests
                     window.Kill();
             }
         }
-        engine.Catalog.Folder(root, false, 2);
-        int count = engine.Catalog.Items.Count;
-        engine.Catalog.Folder(root, false, 2);
+        engine.Discover();
+        Require(engine.Catalog.Items.Count == 0 && !engine.Scan().ContainsKey(script), "no folder discovery");
+        cfg.Store(new Entry { Path = script, Name = "local demo" }, null);
         var rows = engine.Scan();
         Require(rows[exe].Kind == "便携程序" && rows[script].Name == "local demo" &&
-                    rows[script].Kind == "脚本" && engine.Catalog.Items.Count == count,
-                "offline folder and dedup");
+                    rows[script].Kind == "脚本", "manual offline entries");
+        cfg.Remove(exe);
+        cfg.Remove(script);
         Require(Safety.ScriptTarget("powershell.exe -NoProfile -File \"" + script + "\" arg") == script &&
                     Safety.ScriptTarget("powershell.exe -Command \"" + script + "\"") == "",
                 "script recognition");
@@ -70,9 +74,11 @@ partial class Tests
         Require(new Entry { Path = script, Args = "demo" }.LaunchInfo().Arguments.EndsWith("\" demo"),
                 "script args");
         Reject(() => new Entry { Path = batch, Args = "test" }.Checked(), "batch args rejected");
+        cfg.Store(new Entry { Path = batch }, null);
         engine.OpenEntry(batch);
         Wait(() => !engine.Owned(batch) && File.Exists(Path.Combine(root, "script-result.txt")),
              "temporary batch working directory");
+        cfg.Remove(batch);
         var json = Path.Combine(root, "entries.json");
         string entry = "{\"Name\":\"Fixture\",\"Path\":\"" + exe.Replace("\\", "/") + "\"}";
         File.WriteAllText(json, "[" + entry + "," + entry + "]");
@@ -197,10 +203,12 @@ partial class Tests
         Require(Bridge.ClientConfig(exe).Contains("--mcp"), "local client setup");
         var invalid = Path.Combine(root, "bad.json");
         File.WriteAllText(invalid, "{}");
-        var servers = Discovery.Servers(root, root, new[] { extra, extra, invalid, extra + ".missing" });
+        var servers = Discovery.Servers(root, root, new[] { extra, extra, invalid, extra + ".missing" }, true);
         Require(servers.Count(s => s.Name == "custom") == 1 && servers.Any(s => s.Type == "跳过") &&
                     servers.Any(s => s.Type == "无效"),
                 "custom MCP source dedup and errors");
+        Require(Discovery.Games(new string[0]).Count == 0 &&
+                    Discovery.Games(new[] { exe }).Single().Target == exe, "game list only explicitly added");
         cfg.Aliases[extra + "|custom"] = "alias";
         cfg.Save();
         Require(Preferences.Load().Aliases[extra + "|custom"] == "alias", "MCP alias persisted");
@@ -297,12 +305,30 @@ partial class Tests
                 find.Text = "fixture";
                 Require(list.CheckedItems.Count == 0, "filter clears selection");
                 find.Clear();
+                string capture = Environment.GetEnvironmentVariable("DESKPILOT_TEST_CAPTURE");
+                if (!String.IsNullOrEmpty(capture) && Directory.Exists(capture))
+                {
+                    f.Opacity = 0;
+                    using (var bitmap = new System.Drawing.Bitmap(f.Width, f.Height))
+                    {
+                        f.DrawToBitmap(bitmap, new System.Drawing.Rectangle(0, 0, f.Width, f.Height));
+                        bitmap.Save(Path.Combine(capture, "apps.png"));
+                    }
+                }
                 foreach (int i in new[] { 1, 2, 3, 0 })
                 {
                     type.GetMethod("Switch", flags).Invoke(f, new object[] { i });
                     Application.DoEvents();
                 }
                 type.GetMethod("Switch", flags).Invoke(f, new object[] { 2 });
+                if (!String.IsNullOrEmpty(capture) && Directory.Exists(capture))
+                {
+                    using (var bitmap = new System.Drawing.Bitmap(f.Width, f.Height))
+                    {
+                        f.DrawToBitmap(bitmap, new System.Drawing.Rectangle(0, 0, f.Width, f.Height));
+                        bitmap.Save(Path.Combine(capture, "game.png"));
+                    }
+                }
                 var embedded = (Engine)type.GetField("engine", flags).GetValue(f);
                 var buttons = (Dictionary<string, Button>)type.GetField("actions", flags).GetValue(f);
                 embedded.Begin(new Game { Target = "", Folder = "" });

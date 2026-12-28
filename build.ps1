@@ -9,6 +9,9 @@ $flags='/nologo','/resource:skills/deskpilot-import/SKILL.md,DeskPilot.Skill','/
 & $compiler @flags /out:build\candidate\DeskPilot.exe @files
 if($LASTEXITCODE){throw 'Build failed'}
 if($Test){
+    $smoke=Start-Process -FilePath (Resolve-Path build\candidate\DeskPilot.exe).Path -ArgumentList '--smoke-test' -WindowStyle Hidden -PassThru -Wait
+    if($smoke.ExitCode){throw ('Smoke failed: '+$smoke.ExitCode)}
+    Write-Output 'PASS actual EXE blank-start smoke'
     & $compiler /nologo /platform:x64 /codepage:65001 /out:build\candidate\Tests.exe /r:build\candidate\DeskPilot.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll tests\Tests.cs tests\Candidate.cs
     if($LASTEXITCODE){throw 'Test compile failed'}
     & .\build\candidate\Tests.exe

@@ -8,7 +8,7 @@ namespace DeskPilot
 {
 public partial class MainForm
 {
-    const string caption = "DeskPilot · 0.2 RC";
+    const string caption = "DeskPilot · Manual RC";
     T Current<T>()
         where T : class
     {

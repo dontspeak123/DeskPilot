@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -99,13 +99,15 @@ partial class Tests
                               "[mcp_servers.sample]\n[mcp_servers.sample.env]\nDUMMY='fixture'");
             File.WriteAllText(Path.Combine(root, ".claude.json"),
                               "{\"mcpServers\":{\"demo\":{\"command\":\"never-execute-this\"}}}");
-            var servers = Discovery.Servers(root, root);
+            Require(Discovery.Servers(root, root, new string[0], true).Count == 0, "no implicit MCP discovery");
+            var servers = Discovery.Servers(root, root, new[] { Path.Combine(root, @".codex\config.toml"), Path.Combine(root, ".claude.json") }, true);
             Require(servers.Count == 2 && servers.Any(x => x.Name == "sample") &&
                         servers.Any(x => x.Type == "本地命令"),
                     "MCP config discovery");
             var cfg = new Preferences();
             Require(!cfg.Advanced && !cfg.Auto, "opt-in defaults");
             var engine = new Engine(cfg);
+            cfg.Store(new Entry { Path = exe, Name = "Fixture", Kind = "便携程序" }, null);
             cfg.Rules[exe] = "block";
             cfg.Keep.Add(exe);
             Engine.Start(exe);
